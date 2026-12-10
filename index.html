@@ -53,6 +53,24 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:va
 #cam .aim{position:absolute;left:8%;right:8%;top:38%;height:24%;border:2px solid #fff;border-radius:10px}
 #cam p{position:absolute;left:24px;right:24px;top:calc(env(safe-area-inset-top) + 24px);text-align:center;text-shadow:0 1px 4px #000}
 #cam button{position:absolute;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom) + 24px);color:#151922;background:#fff}
+#fl{position:fixed;inset:0;z-index:10;background:linear-gradient(#0a0c11 0 55%,#1b2130 100%);color:#eef1f7;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;--z:min(60vw,44vh)}
+#fl .top{position:absolute;z-index:3;left:calc(env(safe-area-inset-left) + 16px);right:calc(env(safe-area-inset-right) + 16px);top:calc(env(safe-area-inset-top) + 12px);display:flex;justify-content:space-between}
+#fl button{background:#232a3a;border-color:#3a4358;color:#eef1f7}
+#stage{position:absolute;inset:0;perspective:900px;perspective-origin:50% 40%;outline-offset:-4px}
+.cf{position:absolute;left:50%;top:42%;width:var(--z);height:var(--z);margin:calc(var(--z)/-2) 0 0 calc(var(--z)/-2);will-change:transform;cursor:pointer}
+.cf .disc{position:absolute;inset:3%;width:94%;height:94%}
+.cf .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s}
+.cf .fr,.cf .bk{position:absolute;inset:0;border-radius:3px;transition:opacity 0s .22s}
+.cf .fr{background:#2d3340;overflow:hidden;display:grid;place-items:center;text-align:center;padding:12px;-webkit-box-reflect:below 2px linear-gradient(#0000 68%,#0006)}
+.cf .fr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cf .bk{transform:rotateY(180deg);opacity:0;background:#f4f5f8;color:#151922;padding:12px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.cf .bk ol{flex:1;overflow-y:auto;touch-action:pan-y;margin:0;padding-left:24px;font-size:14px}.cf .bk p{flex:1;margin:0}
+#fl .cf .bk button{background:#2746d8;border-color:#2746d8;color:#fff;flex:none}
+.cf.flip .in{transform:rotateY(180deg)}.cf.flip .fr{opacity:0}.cf.flip .bk{opacity:1;pointer-events:auto}.cf.flip .disc{opacity:0}
+#fi{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom) + 20px);text-align:center;pointer-events:none}
+#fi input{pointer-events:auto;padding:0;border:0;background:none;accent-color:#93a7ff;max-width:560px;touch-action:none}#fi .mut{color:#a7b0c2}
+@media(max-height:480px){#fl{--z:52vh}.cf{top:40%}#fi{bottom:calc(env(safe-area-inset-bottom) + 4px)}#fi input{min-height:30px}}
+@media(prefers-reduced-motion:reduce){.cf .in{transition:none}}
 audio{width:100%;height:40px}.foot{margin-top:32px;font-size:13px;color:var(--mut)}
 </style></head><body>
 <main id="m"></main>
@@ -149,7 +167,7 @@ function shelf(){
 let io;function more(){io?.disconnect();const e=$('#more');if(!e)return;io=new IntersectionObserver(x=>{if(x[0].isIntersecting){UI.limit+=120;$('#shelf').innerHTML=shelf();more()}},{rootMargin:'600px'});io.observe(e)}
 const uniq=f=>[...new Set(S.items.flatMap(f))].filter(Boolean).sort();
 const P={
-collection(){return `<div class="head"><h1>Collection</h1><button class="fit" data-a="view">${UI.view==='grid'?'Liste':'Pochettes'}</button></div>
+collection(){return `<div class="head"><h1>Collection</h1><div class="wrap"><button class="pri" data-a="flow">Vue 3D</button><button data-a="view">${UI.view==='grid'?'Liste':'Pochettes'}</button></div></div>
  <div class="stack"><input type="search" data-i="q" value="${h(UI.q)}" placeholder="Artiste, titre, label, année" aria-label="Chercher dans la collection">
  <div class="row"><select data-c="sort" aria-label="Tri">${opts(Object.entries(SORT).map(([k,v])=>[k,v[0]]),UI.sort)}</select><select data-c="fmt" aria-label="Format">${opts([['','Tous formats'],...uniq(i=>i.f).map(x=>[x,x])],UI.fmt)}</select></div>
  <div class="row"><select data-c="folder" aria-label="Dossier">${opts([['','Tous dossiers'],...S.folders.filter(f=>f.id).map(f=>[f.id,f.name])],UI.folder)}</select><select data-c="genre" aria-label="Genre">${opts([['','Tous genres'],...uniq(i=>i.g).map(x=>[x,x])],UI.genre)}</select></div></div>
@@ -174,7 +192,7 @@ reglages(){return `<div class="head"><h1>Réglages</h1></div><p>Connecté à Dis
  <p class="foot">Data provided by <a href="https://www.discogs.com" target="_blank" rel="noopener">Discogs</a>. Application personnelle, sans lien avec Discogs. Cette application utilise l’API de Discogs mais n’est ni affiliée ni approuvée par Discogs. Le jeton reste dans cet iPhone.</p>`},
 login(){const inst=navigator.standalone===false;return `<h1 style="margin-top:8vh">Sillon</h1><p class="mut">Ta collection Discogs dans ta poche.</p>
  ${inst?'<p><b>Installe d’abord l’app :</b> touche Partager, puis « Sur l’écran d’accueil ». Ouvre-la ensuite depuis son icône pour te connecter.</p>':''}
- <div class="stack"><p>Sur Discogs, ouvre <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Paramètres développeurs</a>, touche « Generate new token », puis colle le jeton ici.</p><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Jeton personnel Discogs" aria-label="Jeton personnel Discogs"><button class="pri" style="width:100%" data-a="login">Connecter ma collection</button></div>`}
+ <div class="stack"><p>Sur Discogs, ouvre <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Paramètres développeurs</a>, copie ton jeton, puis colle-le ici. Si tu en as déjà un, réutilise-le : en générer un nouveau peut couper tes autres outils.</p><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Jeton personnel Discogs" aria-label="Jeton personnel Discogs"><button class="pri" style="width:100%" data-a="login">Connecter ma collection</button></div>`}
 };
 const owned=id=>S.items.find(i=>i.id===+id);
 /* ---------- fiche ---------- */
@@ -218,6 +236,55 @@ async function addTo(f){
   S.items.unshift(it);await save('items');
   if(cur===c){c.it=it;c.x=it;history.replaceState(null,'',`#r/${c.id}/${it.inst}`);paint()}
   toast('Ajouté à ta collection.');
+}
+/* ---------- vue 3D ---------- */
+function flow(){
+  const L=filtered();if(!L.length){location.replace('#collection');return}
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,max=L.length-1,els=new Map();
+  let at=Math.max(0,L.findIndex(i=>i.inst===UI.flowAt)),to=at,v=0,drag=null,raf=0,shown=-1,wh=0;
+  scrollTo(0,0);
+  $('#m').innerHTML=`<div id="fl"><div class="top"><button data-a="back">Retour</button><button id="fr">Au hasard</button></div><div id="stage" tabindex="0" role="group" aria-label="Pochettes en 3D, flèches pour naviguer"></div><div id="fi"><div id="ft" aria-live="polite"></div><input id="fs" type="range" min="0" max="${max}" step="1" aria-label="Parcourir la collection"></div></div>`;
+  const st=$('#stage'),ft=$('#ft'),fs=$('#fs'),live=()=>st.isConnected,lim=x=>Math.min(max,Math.max(0,x));
+  function make(n){const i=L[n],e=document.createElement('div');e.className='cf';e.dataset.n=n;e.innerHTML=`<div class="disc" style="--d:${color(i)}"></div><div class="in"><div class="fr"><span>${h(i.t)}</span>${i.co?`<img alt="" draggable="false" src="${url(i.co)}">`:''}</div><div class="bk"></div></div>`;e.querySelector('img')?.addEventListener('error',x=>x.target.remove());st.append(e);els.set(n,e);return e}
+  function draw(){
+    const z=st.firstChild?.offsetWidth||Math.min(innerWidth*.6,innerHeight*.44),a=Math.max(0,Math.floor(at)-6),b=Math.min(max,Math.ceil(at)+6);
+    for(const [n,e] of els)if(n<a||n>b){e.remove();els.delete(n)}
+    for(let n=a;n<=b;n++){const e=els.get(n)||make(n),d=n-at,k=Math.min(1,Math.abs(d)),g=Math.sign(d),x=g*(k*z*.74+Math.max(0,Math.abs(d)-1)*z*.3);
+      e.style.transform=`translate3d(${x}px,0,${-k*z*.55}px) rotateY(${-g*k*64}deg)`;e.style.zIndex=100-Math.round(Math.abs(d)*2);
+      e.firstChild.style.transform=`translateX(${Math.max(0,1-Math.abs(d)*2.5)*24}%)`;
+      if(k>.5)e.classList.remove('flip')}
+    const c=Math.round(lim(at));
+    if(c!==shown){shown=c;const i=L[c];UI.flowAt=i.inst;fs.value=c;ft.innerHTML=`<div class="el" style="font-weight:700;font-size:18px">${h(i.t)}</div><div class="mut el">${h(i.a)}${i.y?', '+i.y:''}</div>`}
+  }
+  function step(){
+    raf=0;if(!live())return;
+    if(!drag){const d=to-at;if(calm||Math.abs(d)<.002){at=to;draw();return}at+=d*.14}
+    draw();if(!drag)kick();
+  }
+  const kick=()=>raf||=requestAnimationFrame(step),go=n=>{to=lim(Math.round(n));kick()};
+  async function flip(n){
+    const e=els.get(n),i=L[n];if(!e)return;if(e.classList.toggle('flip')===false)return;
+    const bk=e.querySelector('.bk');if(bk.dataset.ok)return;
+    const btn='<button data-open>Ouvrir la fiche</button>';bk.innerHTML='<p>Chargement…</p>'+btn;
+    try{let r=await get('rel:'+i.id).catch(()=>null);if(!r||Date.now()-r.at>216e5){r={at:Date.now(),d:await api(`/releases/${i.id}?curr_abbr=EUR`)};put('rel:'+i.id,r).catch(()=>{})}
+      const t=(r.d.tracklist||[]).filter(x=>x.type_!=='heading');bk.innerHTML=(t.length?`<ol>${t.map(x=>`<li>${h(x.title)}</li>`).join('')}</ol>`:'<p>Titres non renseignés.</p>')+btn;bk.dataset.ok=1}
+    catch(x){bk.innerHTML=`<p>${h(x.message)}</p>`+btn}
+  }
+  st.onpointerdown=e=>{if(drag||e.target.closest('button'))return;drag={id:e.pointerId,x:e.clientX,at,t:e.timeStamp,lx:e.clientX,moved:0,el:e.target.closest('.cf'),list:!!e.target.closest('ol')};v=0;try{if(!drag.list)st.setPointerCapture(e.pointerId)}catch(x){}};
+  st.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const dx=e.clientX-drag.x,u=(st.firstChild?.offsetWidth||240)*.5;if(Math.abs(dx)>8)drag.moved=1;if(!drag.moved)return;
+    const dt=Math.max(1,e.timeStamp-drag.t);v=.7*(-(e.clientX-drag.lx)/u/dt)+.3*v;drag.t=e.timeStamp;drag.lx=e.clientX;
+    let q=drag.at-dx/u;if(q<0)q*=.3;if(q>max)q=max+(q-max)*.3;at=q;kick()};
+  const end=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;
+    if(d.moved||e.type==='pointercancel'){const fling=e.timeStamp-d.t>90||calm?0:Math.max(-14,Math.min(14,v*320));return go(at+fling)}
+    if(d.el){const n=+d.el.dataset.n;Math.abs(n-at)<.5?flip(n):go(n)}};
+  st.onpointerup=st.onpointercancel=end;
+  st.onclick=e=>{if(e.target.closest('[data-open]')){const i=L[shown];location.hash=`r/${i.id}/${i.inst}`}};
+  st.onwheel=e=>{e.preventDefault();wh+=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY);const n=Math.trunc(wh/60);if(n){wh-=n*60;go(to+n)}};
+  st.onkeydown=e=>{const k=e.key;if(k==='ArrowRight')go(to+1);else if(k==='ArrowLeft')go(to-1);else if((k==='Enter'||k===' ')&&!e.target.closest('button')){e.preventDefault();flip(shown)}};
+  fs.oninput=()=>{to=+fs.value;if(Math.abs(to-at)>12)at=to-Math.sign(to-at)*12;kick()};
+  $('#fr').onclick=()=>{const n=Math.floor(Math.random()*L.length);if(Math.abs(n-at)>12)at=n-Math.sign(n-at)*12;go(n)};
+  const rs=()=>live()?kick():removeEventListener('resize',rs);addEventListener('resize',rs);
+  draw();draw();
 }
 /* ---------- recherche ---------- */
 function fromSearch(r){const p=(r.title||'').split(' - ');return {id:r.id,a:clean(p.length>1?p[0]:''),t:p.length>1?p.slice(1).join(' - '):r.title,y:+r.year||0,g:r.genre||[],s:r.style||[],lab:r.label?.[0]||'',cat:[r.catno,r.country].filter(Boolean).join(', '),f:r.format?.slice(0,1)||[],d:r.format?.slice(1)||[],c:(r.formats||[]).map(v=>v.text||'').join(' '),th:r.thumb||'',co:r.cover_image||r.thumb||'',m:r.master_id||0}}
@@ -302,6 +369,7 @@ $('#ph').onchange=async e=>{
 };
 /* ---------- actions ---------- */
 const A={
+flow(){if(!filtered().length)return toast('Aucun disque à afficher.');location.hash='flow'},
 view(){UI.view=UI.view==='grid'?'list':'grid';saveUI();render()},
 back(){history.length>1?history.back():location.hash='collection'},
 scan:camOn,camoff:camOff,photo(){$('#ph').click()},search(){$('#sq').blur();return search($('#sq').value)},
@@ -335,14 +403,15 @@ const TABS=[['collection','Collection','<path d="M4 4v16M9 4v16M14 4l5 15.5"/>']
 const pos={};let here='';
 function render(){
   const r=location.hash.slice(1)||'collection',p=r.split('/');
-  $('#n').style.display=S.auth?'':'none';
+  $('#n').style.display=S.auth&&p[0]!=='flow'?'':'none';
   $('#n').innerHTML=TABS.map(([k,l,s])=>`<a href="#${k}"${p[0]===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>${l}</a>`).join('');
   if(!S.auth){$('#m').innerHTML=P.login();return}
+  if(p[0]==='flow'){if(here!=='flow'){here='flow';cur=null;flow()}return}
   if(p[0]==='r'){if(here!==r||!cur){here=r;scrollTo(0,0);detail(p[1],p[2])}return}
   const ae=document.activeElement;if(here===r&&ae?.matches('#m input'))return;
   cur=null;const k=TABS.some(t=>t[0]===p[0])?p[0]:'collection',same=here===r;here=r;$('#m').innerHTML=P[k]();more();if(!same)scrollTo(0,pos[k]||0);
 }
-addEventListener('scroll',()=>{if(here&&!here.startsWith('r/'))pos[here]=scrollY},{passive:true});
+addEventListener('scroll',()=>{if(here&&here!=='flow'&&!here.startsWith('r/'))pos[here]=scrollY},{passive:true});
 addEventListener('hashchange',()=>{const go=location.hash;camOff();render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)camOff();else auto()});
 const auto=()=>{if(S.auth&&navigator.onLine&&Date.now()-S.at>216e5)sync()};
