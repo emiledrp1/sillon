@@ -83,7 +83,7 @@ async function api(path,{method='GET',body,token}={}){
   for(let i=0;;i++){
     let r;
     try{r=await fetch(API+path,{method,headers:{Authorization:'Discogs token='+(token||S.auth.token),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})}
-    catch(e){throw Error('Discogs est injoignable. Vérifie ta connexion.')}
+    catch(e){throw Error(token&&navigator.onLine?'Connexion refusée. Vérifie que le jeton est copié en entier.':'Discogs est injoignable. Vérifie ta connexion ou ton jeton.')}
     if(r.status===429&&i<4){await wait(15000);continue}
     if(r.status===401)throw Error('Discogs refuse ce jeton. Génère-en un nouveau.');
     if(r.status===404)throw Error('Introuvable sur Discogs.');
