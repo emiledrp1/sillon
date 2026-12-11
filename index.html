@@ -71,6 +71,22 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:va
 #fi input{pointer-events:auto;padding:0;border:0;background:none;accent-color:#93a7ff;max-width:560px;touch-action:none}#fi .mut{color:#a7b0c2}
 @media(max-height:480px){#fl{--z:52vh}.cf{top:40%}#fi{bottom:calc(env(safe-area-inset-bottom) + 4px)}#fi input{min-height:30px}}
 @media(prefers-reduced-motion:reduce){.cf .in{transition:none}}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}.kpi b{display:block;font:800 42px/1 "Avenir Next",system-ui;letter-spacing:-.03em;color:var(--acc)}.kpi span{color:var(--mut);font-size:14px}
+#wr{position:fixed;inset:0;z-index:10;color:#fff;background:#111;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer}
+#ws,#ws section{position:absolute;inset:0}
+#ws section{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:calc(env(safe-area-inset-top) + 76px) 28px calc(env(safe-area-inset-bottom) + 48px);animation:win .45s ease-out;max-width:620px;margin:auto}
+@keyframes win{from{opacity:0;transform:translateY(14px)}}@media(prefers-reduced-motion:reduce){#ws section{animation:none}}
+.wk{font:700 14px "Avenir Next",system-ui;text-transform:uppercase;letter-spacing:.1em;opacity:.85}
+.wb{font:800 clamp(64px,24vw,132px)/.92 "Avenir Next",system-ui;letter-spacing:-.045em}
+.wm{font:800 clamp(28px,8vw,44px)/1.05 "Avenir Next",system-ui;letter-spacing:-.03em;overflow-wrap:anywhere}
+.wt{font-size:18px;opacity:.92}
+.wc{width:min(62vw,300px);aspect-ratio:1;object-fit:cover;border-radius:4px;box-shadow:0 12px 40px #0009}
+.wmo{display:flex;align-items:flex-end;gap:4px;height:120px}.wmo i{flex:1;background:#fff6;border-radius:3px 3px 0 0;min-height:3px}.wmo i.on{background:#fff}
+.wl{display:grid;grid-template-columns:auto 1fr auto;gap:10px 12px;align-items:center;font-size:20px;font-weight:700}.wl i{display:block;height:14px;background:#fff;border-radius:2px}
+.wg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}.wg img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:2px}
+#wr .bars{position:absolute;z-index:3;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;gap:4px}#wr .bars i{flex:1;height:3px;background:#fff4;border-radius:2px}#wr .bars i.on{background:#fff}
+#wr .wx{position:absolute;z-index:3;top:calc(env(safe-area-inset-top) + 22px);right:12px;background:#0005;color:#fff;border-color:#fff7}
+#wr .wa button{background:#fff;color:#151922;border-color:#fff}
 audio{width:100%;height:40px}.foot{margin-top:32px;font-size:13px;color:var(--mut)}
 </style></head><body>
 <main id="m"></main>
@@ -182,9 +198,13 @@ decouvrir(){
  const top=f=>{const c={};for(const i of S.items)for(const k of new Set(f(i)))if(k)c[k]=(c[k]||0)+1;return Object.entries(c).sort((a,b)=>b[1]-a[1])};
  const bars=l=>{const m=Math.max(1,...l.map(x=>x[1]));return l.map(([k,v])=>`<div class="bar"><span class="el">${h(k)}</span><i style="width:${v/m*100}%"></i><b>${v}</b></div>`).join('')};
  if(!S.items.length)return '<div class="head"><h1>Découvrir</h1></div><p class="mut">Synchronise ta collection pour voir tes anniversaires et statistiques.</p>';
- return `<div class="head"><h1>Découvrir</h1></div><button class="pri" style="width:100%" data-a="random">Choisir un disque au hasard</button>
+ const isV=i=>i.f.includes('Vinyl'),ys=[...new Set(S.items.map(i=>i.add.slice(0,4)).filter(Boolean))].sort().reverse();
+ return `<div class="head"><h1>Découvrir</h1></div><div class="kpi"><div><b>${S.items.filter(isV).length}</b><span>vinyles</span></div><div><b>${S.items.length}</b><span>disques au total</span></div></div>
+ ${ys.length?`<h2 style="margin-top:8px">Ton Wrapped</h2><div class="wrap" style="margin-bottom:20px">${ys.map((y,k)=>`<a class="btn${k?'':' pri'}" href="#wrapped/${h(y)}">${h(y)}</a>`).join('')}</div>`:''}
+ <button class="pri" style="width:100%" data-a="random">Choisir un disque au hasard</button>
  ${an.length?`<h2>Anniversaires ${y}</h2><div class="list">${an.slice(0,12).map(i=>li(i,`<span class="own">${y-i.y} ans</span>`)).join('')}</div>`:''}
  ${S.value?`<h2>Valeur estimée</h2><dl><dt>Basse</dt><dd>${h(S.value.minimum)}</dd><dt>Médiane</dt><dd><b>${h(S.value.median)}</b></dd><dt>Haute</dt><dd>${h(S.value.maximum)}</dd></dl>`:''}
+ <h2>Vinyles ajoutés par année</h2>${bars(top(i=>isV(i)&&i.add?[i.add.slice(0,4)]:[]).sort((a,b)=>b[0].localeCompare(a[0])))}<p class="mut sm">D’après la date d’ajout à ta collection Discogs.</p>
  <h2>Décennies</h2>${bars(top(i=>i.y?[Math.floor(i.y/10)*10+'s']:[]).sort((a,b)=>a[0].localeCompare(b[0])))}
  <h2>Genres</h2>${bars(top(i=>i.g).slice(0,8))}<h2>Formats</h2>${bars(top(i=>i.f).slice(0,6))}<h2>Artistes</h2>${bars(top(i=>[i.a]).slice(0,8))}`},
 reglages(){return `<div class="head"><h1>Réglages</h1></div><p>Connecté à Discogs : <b>${h(S.auth.user)}</b></p><p class="mut sm" id="st">${h(status||stamp())}</p>
@@ -285,6 +305,35 @@ function flow(){
   $('#fr').onclick=()=>{const n=Math.floor(Math.random()*L.length);if(Math.abs(n-at)>12)at=n-Math.sign(n-at)*12;go(n)};
   const rs=()=>live()?kick():removeEventListener('resize',rs);addEventListener('resize',rs);
   draw();draw();
+}
+/* ---------- Wrapped ---------- */
+function wrapped(y){
+  y=String(y).slice(0,4);const L=S.items.filter(i=>i.add.startsWith(y)).sort((a,b)=>a.add.localeCompare(b.add));
+  if(!L.length){location.replace('#decouvrir');return}
+  const cnt=(a,f)=>{const c={};for(const i of a)for(const k of new Set(f(i)))if(k)c[k]=(c[k]||0)+1;return Object.entries(c).sort((a,b)=>b[1]-a[1])};
+  const isV=i=>i.f.includes('Vinyl'),vin=L.filter(isV).length,prev=S.items.filter(i=>i.add.startsWith(String(+y-1))).length;
+  const mo=Array(12).fill(0);for(const i of L)mo[(+i.add.slice(5,7)||1)-1]++;const mx=Math.max(...mo),mb=mo.indexOf(mx);
+  const mn=m=>new Date(2000,m,1).toLocaleString('fr-FR',{month:'long'});
+  const art=cnt(L,i=>[i.a])[0],ac=L.find(i=>i.a===art[0]),gen=cnt(L,i=>i.g).slice(0,4),gm=gen[0]?.[1]||1;
+  const dt=L.filter(i=>i.y),old=dt.slice().sort((a,b)=>a.y-b.y)[0],dec=cnt(dt,i=>[Math.floor(i.y/10)*10+'s'])[0];
+  const cov=i=>i?.co?`<img class="wc" alt="" src="${url(i.co)}">`:'';
+  const pl=n=>n>1?'s':'',evo=prev?Math.round((L.length-prev)/prev*100):null;
+  const sl=[
+   ['#2746d8',`<div class="wk">Sillon Wrapped</div><div class="wb">${h(y)}</div><div class="wt">Ton année en disques. Touche à droite pour avancer.</div>`],
+   ['#0d6e57',`<div class="wk">En ${h(y)}, tu as ajouté</div><div class="wb">${L.length}</div><div class="wm">disque${pl(L.length)}</div><div class="wt">dont <b>${vin} vinyle${pl(vin)}</b>${evo!==null?`, ${evo>=0?'+':''}${evo} % par rapport à ${+y-1}`:''}.</div>`],
+   ['#7b2cbf',`<div class="wk">Ton mois le plus chargé</div><div class="wm">${h(mn(mb))}</div><div class="wt">${mx} disque${pl(mx)} ajouté${pl(mx)}</div><div class="wmo">${mo.map((v,k)=>`<i class="${k===mb?'on':''}" style="height:${Math.max(3,v/mx*100)}%" title="${h(mn(k))}"></i>`).join('')}</div><div class="wt sm" style="display:flex;justify-content:space-between;opacity:.7"><span>janv.</span><span>déc.</span></div>`],
+   ['#b3261e',`<div class="wk">Ton artiste de l’année</div>${cov(ac)}<div class="wm">${h(art[0])}</div><div class="wt">${art[1]} disque${pl(art[1])} ajouté${pl(art[1])}</div>`],
+   ...(gen.length?[['#a14a00',`<div class="wk">Tes genres</div><div class="wm">${h(gen[0][0])}</div><div class="wl">${gen.map(([g,v])=>`<span>${h(g)}</span><i style="width:${v/gm*100}%"></i><span>${v}</span>`).join('')}</div>`]]:[]),
+   ...(old?[['#1f5f8b',`<div class="wk">Ton voyage dans le temps</div>${cov(old)}<div class="wt">Le plus ancien de l’année : <b>${h(old.t)}</b>, ${h(old.a)}</div><div class="wm">${old.y}</div>${dec?`<div class="wt">Ta décennie préférée : <b>${h(dec[0])}</b></div>`:''}`]]:[]),
+   ['#3d3d3d',`<div class="wk">Ton premier disque de ${h(y)}</div>${cov(L[0])}<div class="wm">${h(L[0].t)}</div><div class="wt">${h(L[0].a)}, ajouté le ${new Date(L[0].add).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}</div>`],
+   ['#111',`<div class="wk">${h(y)} en pochettes</div><div class="wg">${L.filter(i=>i.th||i.co).slice(-25).reverse().map(i=>`<img alt="" src="${url(i.th||i.co)}">`).join('')}</div><div class="wt">Ta collection compte maintenant <b>${S.items.filter(isV).length} vinyles</b> et ${S.items.length} disques au total.</div><div class="wrap wa"><button data-w="0">Revoir</button><button data-w="x">Fermer</button></div>`]
+  ];
+  let n=0;
+  $('#m').innerHTML=`<div id="wr" role="region" aria-label="Wrapped ${h(y)}"><div class="bars">${sl.map(()=>'<i></i>').join('')}</div><button class="wx" data-w="x">Fermer</button><div id="ws"></div></div>`;
+  const wr=$('#wr'),show=k=>{n=Math.max(0,Math.min(sl.length-1,k));wr.style.background=sl[n][0];$('#ws').innerHTML=`<section>${sl[n][1]}</section>`;wr.querySelectorAll('.bars i').forEach((e,j)=>e.classList.toggle('on',j<=n))};
+  wr.onclick=e=>{const b=e.target.closest('[data-w]');if(b){if(b.dataset.w==='x')location.hash='decouvrir';else show(0);return}show(n+(e.clientX>innerWidth/3?1:-1))};
+  const kd=e=>{if(!wr.isConnected)return removeEventListener('keydown',kd);if(e.key==='ArrowRight')show(n+1);if(e.key==='ArrowLeft')show(n-1);if(e.key==='Escape')location.hash='decouvrir'};
+  addEventListener('keydown',kd);scrollTo(0,0);show(0);
 }
 /* ---------- recherche ---------- */
 function fromSearch(r){const p=(r.title||'').split(' - ');return {id:r.id,a:clean(p.length>1?p[0]:''),t:p.length>1?p.slice(1).join(' - '):r.title,y:+r.year||0,g:r.genre||[],s:r.style||[],lab:r.label?.[0]||'',cat:[r.catno,r.country].filter(Boolean).join(', '),f:r.format?.slice(0,1)||[],d:r.format?.slice(1)||[],c:(r.formats||[]).map(v=>v.text||'').join(' '),th:r.thumb||'',co:r.cover_image||r.thumb||'',m:r.master_id||0}}
@@ -403,15 +452,16 @@ const TABS=[['collection','Collection','<path d="M4 4v16M9 4v16M14 4l5 15.5"/>']
 const pos={};let here='';
 function render(){
   const r=location.hash.slice(1)||'collection',p=r.split('/');
-  $('#n').style.display=S.auth&&p[0]!=='flow'?'':'none';
+  $('#n').style.display=S.auth&&p[0]!=='flow'&&p[0]!=='wrapped'?'':'none';
   $('#n').innerHTML=TABS.map(([k,l,s])=>`<a href="#${k}"${p[0]===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>${l}</a>`).join('');
   if(!S.auth){$('#m').innerHTML=P.login();return}
+  if(p[0]==='wrapped'){if(here!==r){here=r;cur=null;wrapped(p[1])}return}
   if(p[0]==='flow'){if(here!=='flow'){here='flow';cur=null;flow()}return}
   if(p[0]==='r'){if(here!==r||!cur){here=r;scrollTo(0,0);detail(p[1],p[2])}return}
   const ae=document.activeElement;if(here===r&&ae?.matches('#m input'))return;
   cur=null;const k=TABS.some(t=>t[0]===p[0])?p[0]:'collection',same=here===r;here=r;$('#m').innerHTML=P[k]();more();if(!same)scrollTo(0,pos[k]||0);
 }
-addEventListener('scroll',()=>{if(here&&here!=='flow'&&!here.startsWith('r/'))pos[here]=scrollY},{passive:true});
+addEventListener('scroll',()=>{if(here&&here!=='flow'&&!here.startsWith('wrapped')&&!here.startsWith('r/'))pos[here]=scrollY},{passive:true});
 addEventListener('hashchange',()=>{const go=location.hash;camOff();render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)camOff();else auto()});
 const auto=()=>{if(S.auth&&navigator.onLine&&Date.now()-S.at>216e5)sync()};
