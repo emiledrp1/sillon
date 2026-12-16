@@ -71,7 +71,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{color:va
 #fi input{pointer-events:auto;padding:0;border:0;background:none;accent-color:#93a7ff;max-width:560px;touch-action:none}#fi .mut{color:#a7b0c2}
 @media(max-height:480px){#fl{--z:52vh}.cf{top:40%}#fi{bottom:calc(env(safe-area-inset-bottom) + 4px)}#fi input{min-height:30px}}
 @media(prefers-reduced-motion:reduce){.cf .in{transition:none}}
-.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}.kpi b{display:block;font:800 42px/1 "Avenir Next",system-ui;letter-spacing:-.03em;color:var(--acc)}.kpi span{color:var(--mut);font-size:14px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}.kpi b{display:block;font:800 clamp(26px,8vw,42px)/1 "Avenir Next",system-ui;letter-spacing:-.03em;color:var(--acc)}.kpi span{color:var(--mut);font-size:14px}
 #wr{position:fixed;inset:0;z-index:10;color:#fff;background:#111;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer}
 #ws,#ws section{position:absolute;inset:0}
 #ws section{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:calc(env(safe-area-inset-top) + 76px) 28px calc(env(safe-area-inset-bottom) + 48px);animation:win .45s ease-out;max-width:620px;margin:auto}
@@ -107,9 +107,9 @@ let dbp;
 const db=()=>dbp||=new Promise((ok,no)=>{const r=indexedDB.open('sillon',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const kv=async(mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
 const get=k=>kv('readonly',s=>s.get(k)),put=(k,v)=>kv('readwrite',s=>s.put(v,k)),wipe=()=>kv('readwrite',s=>s.clear());
-const S={auth:null,items:[],wants:[],folders:[],fields:[],value:null,at:0};
+const S={auth:null,items:[],wants:[],folders:[],fields:[],value:null,at:0,hist:[],px:{},buy:{}};
 const UI={q:'',fmt:'',folder:'',genre:'',sort:'artist',view:'grid',limit:120,wq:'',sq:'',res:null,resMsg:''};
-const KEYS=['items','wants','folders','fields','value','at'];
+const KEYS=['items','wants','folders','fields','value','at','hist','px','buy'];
 const save=(...k)=>Promise.all((k.length?k:KEYS).map(x=>put(x,S[x])));
 const saveUI=()=>{try{localStorage.sillonUI=JSON.stringify({sort:UI.sort,view:UI.view})}catch(e){}};
 /* ---------- Discogs ---------- */
@@ -137,7 +137,7 @@ function slim(b,x={}){
 }
 const own=(v,folder)=>slim(v.basic_information,{inst:v.instance_id,folder:v.folder_id??folder,r:v.rating||0,add:v.date_added||'',n:Object.fromEntries((v.notes||[]).map(n=>[n.field_id,n.value]))});
 let syncing=null;
-function sync(){return syncing||=doSync().finally(()=>{syncing=null;say('');render()})}
+function sync(){return syncing||=doSync().finally(()=>{syncing=null;say('');render();if(S.at)runEst(1)})}
 let status='';
 function say(t){status=t;const e=$('#st');if(e)e.textContent=t||stamp()}
 const stamp=()=>S.at?'Synchronisé '+new Date(S.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'Jamais synchronisé';
@@ -149,11 +149,60 @@ async function doSync(){
     const all=async(p,key,map,lab)=>{const out=[];for(let n=1,tot=1;n<=tot;n++){const r=await api(p+'?per_page=100&page='+n+(key==='releases'?'&sort=added&sort_order=desc':''));tot=r.pagination.pages;out.push(...r[key].map(map));say(lab+' : '+out.length+' / '+r.pagination.items)}return out};
     const items=await all(me()+'/collection/folders/0/releases','releases',v=>own(v),'Collection');
     const wants=await all(me()+'/wants','wants',v=>slim(v.basic_information,{add:v.date_added||''}),'Envies');
-    const value=await api(me()+'/collection/value').catch(()=>S.value);
+    const vf=await api(me()+'/collection/value').catch(()=>null),value=vf||S.value;
     Object.assign(S,{folders,fields,value,at:Date.now(),items:[...new Map(items.map(i=>[i.inst,i])).values()],wants:[...new Map(wants.map(i=>[i.id,i])).values()]});
+    snap(vf);
     await save();
   }catch(e){toast(e.message)}
 }
+/* ---------- valeur ---------- */
+let GAP=2000,est_=null;
+const today=()=>new Date().toISOString().slice(0,10);
+const CUR=()=>S.hist.at(-1)?.c||'EUR';
+function money(x){if(x==null)return null;if(typeof x==='number')return isFinite(x)?x:null;if(typeof x==='object')return money(x.value);let t=String(x).replace(/[^\d.,-]/g,'');if(!/\d/.test(t))return null;const a=t.lastIndexOf(','),b=t.lastIndexOf('.');t=a>b?t.replace(/\./g,'').replace(',','.'):t.replace(/,/g,'');const v=parseFloat(t);return isFinite(v)?v:null}
+const ccy=s=>/£/.test(s)?'GBP':/¥/.test(s)?'JPY':/CHF/.test(s)?'CHF':/\$/.test(s)?'USD':'EUR';
+const fmt=(v,c=CUR(),d=2)=>{try{return new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:d,minimumFractionDigits:d?Math.min(2,d):0}).format(v)}catch(e){return Math.round(v)+' '+c}};
+const fd=d=>new Date(d).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+const sign=v=>(v>=0?'+':'−')+fmt(Math.abs(v));
+function snap(v){if(!v)return;const e={d:today(),min:money(v.minimum),med:money(v.median),max:money(v.maximum),n:S.items.length,c:ccy(v.median||'')};if(e.med==null)return;if(S.hist.at(-1)?.d===e.d)S.hist[S.hist.length-1]=e;else S.hist.push(e)}
+function addPx(id,lp){const v=money(lp),o=S.px[id]||={at:0,h:[]},d=today();o.at=Date.now();if(o.h.at(-1)?.[0]===d)o.h[o.h.length-1]=[d,v];else o.h.push([d,v]);if(o.h.length>400)o.h.shift()}
+const lastPx=id=>S.px[id]?.h.at(-1)?.[1]??null,firstPx=id=>S.px[id]?.h.find(x=>x[1]!=null)||null;
+const evo=id=>{const f=firstPx(id),l=lastPx(id);return f&&l!=null&&f[0]!==S.px[id].h.at(-1)[0]?{d:f[0],a:f[1],b:l,v:l-f[1]}:null};
+const pfield=()=>S.fields.find(f=>f.type!=='dropdown'&&/prix|price|paid|pay|achat|cost|co[uû]t/i.test(f.name));
+const buyOf=i=>{const f=pfield();return f?money(i.n[f.id]):(S.buy[i.inst]??null)};
+function chart(p,f){
+  p=p.filter(x=>x[1]!=null);
+  if(p.length<2)return '<p class="mut sm" style="margin-top:8px">La courbe apparaîtra au fil des jours, à chaque synchronisation ou estimation.</p>';
+  const T=p.map(x=>Date.parse(x[0])),t0=T[0],t1=Math.max(T.at(-1),t0+1),V=p.map(x=>x[1]),lo=Math.min(...V),hi=Math.max(...V),pd=(hi-lo)*.15||Math.abs(hi)*.05||1,a=lo-pd,b=hi+pd,W=320,H=110;
+  const X=t=>((t-t0)/(t1-t0)*W).toFixed(1),Y=v=>(H-(v-a)/(b-a)*H).toFixed(1),d=p.map((x,k)=>(k?'L':'M')+X(T[k])+' '+Y(V[k])).join('');
+  return `<svg viewBox="-6 -8 332 126" style="width:100%;height:auto;display:block;margin:10px 0 4px" role="img" aria-label="De ${h(f(V[0]))} à ${h(f(V.at(-1)))}"><path d="${d}L${X(T.at(-1))} ${H}L0 ${H}Z" fill="var(--acc)" opacity=".13"/><path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(T.at(-1))}" cy="${Y(V.at(-1))}" r="4" fill="var(--acc)"/></svg><div class="mut sm" style="display:flex;justify-content:space-between"><span>${h(fd(p[0][0]))} : ${h(f(V[0]))}</span><span>${h(fd(p.at(-1)[0]))} : <b style="color:var(--ink)">${h(f(V.at(-1)))}</b></span></div>`;
+}
+const estMsg=()=>{if(est_)return `Estimation en cours : ${est_.k} / ${est_.n}. Garde l’app ouverte, ça reprendra sinon.`;const o=Object.values(S.px);return o.length?`${o.length} disques estimés, dernière fois le ${fd(Math.max(...o.map(x=>x.at)))}.`:'Le prix le plus bas en vente de chaque disque est relevé après chaque synchronisation, au plus une fois par semaine.'};
+function valueBlock(){
+  const last=S.hist.at(-1),first=S.hist[0],pl=n=>n>1?'s':'',sum=a=>a.reduce((x,y)=>x+y,0);
+  const pr=S.items.map(i=>[i,lastPx(i.id),evo(i.id)]),we=pr.filter(x=>x[2]),then=sum(we.map(x=>x[2].a)),now=sum(we.map(x=>x[2].b)),since=we.length?we.map(x=>x[2].d).sort()[0]:'';
+  const topV=pr.filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]).slice(0,5),topG=we.filter(x=>x[2].v>0).sort((a,b)=>b[2].v-a[2].v).slice(0,5);
+  const ev=last&&S.hist.length>1&&first.med?Math.round((last.med-first.med)/first.med*100):null;
+  return `<h2>Valeur de ta collection</h2>${last?`<div class="kpi"><div><b>${h(fmt(last.med,last.c,0))}</b><span>valeur médiane</span></div><div><b>${h(fmt(last.med/(last.n||S.items.length||1),last.c))}</b><span>en moyenne par disque</span></div></div>
+  ${ev!==null?`<p><b>${ev>=0?'+':''}${ev} %</b> depuis le ${h(fd(first.d))}</p>`:''}${chart(S.hist.map(x=>[x.d,x.med]),v=>fmt(v,last.c,0))}
+  <dl style="margin-top:12px"><dt>Fourchette</dt><dd>${h(fmt(last.min,last.c,0))} à ${h(fmt(last.max,last.c,0))}</dd></dl><p class="mut sm" style="margin-top:8px">Estimation Discogs d’après les ventes passées, enregistrée à chaque synchronisation.</p>`:'<p class="mut">Synchronise ta collection pour enregistrer sa valeur.</p>'}
+  <h2>Disque par disque</h2><p class="mut sm" id="estp">${h(estMsg())}</p><button style="width:100%" id="estb" data-a="est">${est_?'Arrêter':'Relever les prix maintenant'}</button>
+  ${we.length?`<dl style="margin-top:14px"><dt>Disques suivis</dt><dd>${we.length}</dd><dt>Premier relevé</dt><dd>${h(fmt(then))}, le ${h(fd(since))}</dd><dt>Aujourd’hui</dt><dd>${h(fmt(now))}</dd><dt>Évolution</dt><dd><b>${h(sign(now-then))}</b>${then?` (${now>=then?'+':''}${Math.round((now-then)/then*100)} %)`:''}</dd></dl>`:'<p class="mut sm" style="margin-top:12px">L’évolution de chaque disque apparaîtra dès le prochain relevé, quelques jours après le premier.</p>'}
+  ${topV.length?`<h3 style="margin:20px 0 0;font-size:17px">Les plus précieux</h3><div class="list">${topV.map(x=>li(x[0],`<span class="own">${h(fmt(x[1]))}</span>`)).join('')}</div>`:''}
+  ${topG.length?`<h3 style="margin:20px 0 0;font-size:17px">Plus fortes hausses</h3><div class="list">${topG.map(x=>li(x[0],`<span class="own">${h(sign(x[2].v))}, ${h(fmt(x[2].b))} aujourd’hui</span>`)).join('')}</div>`:''}`;
+}
+function runEst(quiet){
+  if(est_)return;const ids=[...new Set(S.items.map(i=>i.id))].filter(id=>Date.now()-(S.px[id]?.at||0)>6*864e5);
+  if(!ids.length)return quiet||toast('Tout est à jour. Relance dans quelques jours.');
+  const me_=est_={k:0,n:ids.length,stop:0},rf=()=>{const e=$('#estp');if(e)e.textContent=estMsg();const b=$('#estb');if(b)b.textContent=est_?'Arrêter':'Relever les prix maintenant'};rf();
+  (async()=>{try{for(const id of ids){if(me_.stop)break;
+      try{const r=await api(`/marketplace/stats/${id}?curr_abbr=${CUR()}`);addPx(id,r?.blocked_from_sale?null:r?.lowest_price)}catch(e){if(!/Introuvable/.test(e.message))throw e}
+      me_.k++;if(me_.k%10===0)save('px').catch(()=>{});rf();await wait(GAP)}}
+    catch(e){toast(e.message+' Relance l’estimation pour reprendre.')}
+    finally{est_=null;await save('px').catch(()=>{});if(here==='decouvrir')render();else rf()}})();
+}
+const valRec=(it,d)=>{const c=lastPx(it.id)??money(d.lowest_price),e=evo(it.id);
+  return `<h2>Valeur</h2><dl><dt>Plus bas en vente</dt><dd>${c!=null?h(fmt(c)):'Aucun exemplaire en vente'}</dd>${e?`<dt>Premier relevé</dt><dd>${h(fmt(e.a))}, le ${h(fd(e.d))}</dd><dt>Évolution</dt><dd><b>${h(sign(e.v))}</b>${e.a?` (${e.v>=0?'+':''}${Math.round(e.v/e.a*100)} %)`:''}</dd>`:''}</dl>${chart(S.px[it.id]?.h||[],v=>fmt(v))}`};
 /* ---------- affichage ---------- */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4000)}
 const PAL={black:'#17181b',white:'#f3f1ea',red:'#c8232c',blue:'#2456c4',green:'#2c8a4b',yellow:'#f0c92e',orange:'#ec7a22',purple:'#6b3aa0',violet:'#6b3aa0',pink:'#ee86b0',magenta:'#cf2f86',gold:'#c9a14a',silver:'#b8bcc4',grey:'#83878f',gray:'#83878f',brown:'#6d4630',turquoise:'#2db5ad',teal:'#1f7f80',cream:'#efe4c6',ivory:'#f0e8d4',bone:'#e6dcc6',beige:'#d8c6a2',lavender:'#b9a5dd',aqua:'#62cfd6',amber:'#d48a1c',burgundy:'#6c1730',maroon:'#6c1730',clear:'#d4dbe2',transparent:'#d4dbe2',crystal:'#d4dbe2',translucent:'#c2ccd6'};
@@ -201,9 +250,9 @@ decouvrir(){
  const isV=i=>i.f.includes('Vinyl'),ys=[...new Set(S.items.map(i=>i.add.slice(0,4)).filter(Boolean))].sort().reverse();
  return `<div class="head"><h1>Découvrir</h1></div><div class="kpi"><div><b>${S.items.filter(isV).length}</b><span>vinyles</span></div><div><b>${S.items.length}</b><span>disques au total</span></div></div>
  ${ys.length?`<h2 style="margin-top:8px">Ton Wrapped</h2><div class="wrap" style="margin-bottom:20px">${ys.map((y,k)=>`<a class="btn${k?'':' pri'}" href="#wrapped/${h(y)}">${h(y)}</a>`).join('')}</div>`:''}
- <button class="pri" style="width:100%" data-a="random">Choisir un disque au hasard</button>
+ ${valueBlock()}<h2>Au hasard</h2><button class="pri" style="width:100%" data-a="random">Choisir un disque au hasard</button>
  ${an.length?`<h2>Anniversaires ${y}</h2><div class="list">${an.slice(0,12).map(i=>li(i,`<span class="own">${y-i.y} ans</span>`)).join('')}</div>`:''}
- ${S.value?`<h2>Valeur estimée</h2><dl><dt>Basse</dt><dd>${h(S.value.minimum)}</dd><dt>Médiane</dt><dd><b>${h(S.value.median)}</b></dd><dt>Haute</dt><dd>${h(S.value.maximum)}</dd></dl>`:''}
+ 
  <h2>Vinyles ajoutés par année</h2>${bars(top(i=>isV(i)&&i.add?[i.add.slice(0,4)]:[]).sort((a,b)=>b[0].localeCompare(a[0])))}<p class="mut sm">D’après la date d’ajout à ta collection Discogs.</p>
  <h2>Décennies</h2>${bars(top(i=>i.y?[Math.floor(i.y/10)*10+'s']:[]).sort((a,b)=>a[0].localeCompare(b[0])))}
  <h2>Genres</h2>${bars(top(i=>i.g).slice(0,8))}<h2>Formats</h2>${bars(top(i=>i.f).slice(0,6))}<h2>Artistes</h2>${bars(top(i=>[i.a]).slice(0,8))}`},
@@ -217,14 +266,14 @@ login(){const inst=navigator.standalone===false;return `<h1 style="margin-top:8v
 const owned=id=>S.items.find(i=>i.id===+id);
 /* ---------- fiche ---------- */
 let cur=null;
-const eur=v=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(v);
+const eur=v=>fmt(v);
 async function detail(id,inst){
   const key=location.hash;cur={id:+id};
   let it=inst?S.items.find(i=>i.inst===+inst):owned(id);
   const base=it||S.wants.find(i=>i.id===+id)||UI.res?.find(i=>i.id===+id);
   if(base)$('#m').innerHTML=back+head(base)+'<p class="mut">Chargement de la fiche…</p>';else $('#m').innerHTML=back+'<p class="mut">Chargement…</p>';
   let r=await get('rel:'+id).catch(()=>null);
-  if(!r||Date.now()-r.at>216e5){try{const d=await api(`/releases/${+id}?curr_abbr=EUR`);r={at:Date.now(),d};put('rel:'+id,r).catch(()=>{})}catch(e){if(!r){if(location.hash===key)$('#m').innerHTML=back+(base?head(base):'')+`<p>${h(e.message)}</p>`;return}}}
+  if(!r||Date.now()-r.at>216e5){try{const d=await api(`/releases/${+id}?curr_abbr=${CUR()}`);r={at:Date.now(),d};if(owned(id)){addPx(+id,d.lowest_price);save('px').catch(()=>{})}put('rel:'+id,r).catch(()=>{})}catch(e){if(!r){if(location.hash===key)$('#m').innerHTML=back+(base?head(base):'')+`<p>${h(e.message)}</p>`;return}}}
   if(location.hash!==key)return;
   const d=r.d,img=d.images?.[0]||{};
   const x=it||slim({...d,cover_image:img.uri||base?.co,thumb:img.uri150||base?.th});
@@ -241,7 +290,7 @@ function paint(){
    <div class="stack"><label class="sm mut">Dossier<select data-c="move">${fold}</select></label>${S.fields.map(f=>`<label class="sm mut" style="display:block">${h(f.name)}${f.type==='dropdown'?`<select data-c="field" data-f="${+f.id}">${opts([['','Non renseigné'],...(f.options||[]).map(o=>[o,o])],it.n[f.id]||'')}</select>`:`<textarea rows="2" data-c="field" data-f="${+f.id}">${h(it.n[f.id]||'')}</textarea>`}</label>`).join('')}</div>`
   :`<div class="stack"><label class="sm mut">Dossier<select id="af">${fold||'<option value="1">Uncategorized</option>'}</select></label><button class="pri" style="width:100%" data-a="add">Ajouter à ma collection</button></div>`)+
   `<button style="width:100%;margin-top:8px" data-a="want">${w?'Retirer de mes envies':'Ajouter à mes envies'}</button>
-  <h2>Écouter</h2><div class="wrap"><button data-a="prev">Extraits</button><a class="btn" target="_blank" rel="noopener" href="https://open.spotify.com/search/${q}">Spotify</a><a class="btn" target="_blank" rel="noopener" href="https://music.apple.com/fr/search?term=${q}">Apple Music</a><a class="btn" target="_blank" rel="noopener" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="btn" target="_blank" rel="noopener" href="https://listen.tidal.com/search?q=${q}">Tidal</a></div><div id="pv"></div>
+  ${it?valRec(it,d):''}<h2>Écouter</h2><div class="wrap"><button data-a="prev">Extraits</button><a class="btn" target="_blank" rel="noopener" href="https://open.spotify.com/search/${q}">Spotify</a><a class="btn" target="_blank" rel="noopener" href="https://music.apple.com/fr/search?term=${q}">Apple Music</a><a class="btn" target="_blank" rel="noopener" href="https://music.youtube.com/search?q=${q}">YouTube Music</a><a class="btn" target="_blank" rel="noopener" href="https://listen.tidal.com/search?q=${q}">Tidal</a></div><div id="pv"></div>
   <h2>Titres</h2>${(d.tracklist||[]).map(t=>t.type_==='heading'?`<h3 style="margin:14px 0 4px;font-size:16px">${h(t.title)}</h3>`:`<div class="trk"><span>${h(t.position)}</span><span>${h(t.title)}</span><span class="mut">${h(t.duration)}</span></div>`).join('')||'<p class="mut">Non renseignés sur Discogs.</p>'}
   <h2>Pressage</h2><dl>${[['Label',x.lab],['Référence',x.cat],['Pays',d.country],['Sortie',d.released_formatted||d.released],['Genre',[...x.g,...x.s].join(', ')],['À vendre',d.num_for_sale?d.num_for_sale+(d.lowest_price?', dès '+eur(d.lowest_price):''):''],...(d.identifiers||[]).slice(0,8).map(v=>[v.type==='Barcode'?'Code-barres':v.type==='Matrix / Runout'?'Matrice':v.type,v.value])].filter(v=>v[1]).map(v=>`<dt>${h(v[0])}</dt><dd>${h(v[1])}</dd>`).join('')}</dl>
   ${d.notes?`<h2>Notes</h2><p style="white-space:pre-line;overflow-wrap:anywhere">${h(d.notes)}</p>`:''}
@@ -286,7 +335,7 @@ function flow(){
     const e=els.get(n),i=L[n];if(!e)return;if(e.classList.toggle('flip')===false)return;
     const bk=e.querySelector('.bk');if(bk.dataset.ok)return;
     const btn='<button data-open>Ouvrir la fiche</button>';bk.innerHTML='<p>Chargement…</p>'+btn;
-    try{let r=await get('rel:'+i.id).catch(()=>null);if(!r||Date.now()-r.at>216e5){r={at:Date.now(),d:await api(`/releases/${i.id}?curr_abbr=EUR`)};put('rel:'+i.id,r).catch(()=>{})}
+    try{let r=await get('rel:'+i.id).catch(()=>null);if(!r||Date.now()-r.at>216e5){r={at:Date.now(),d:await api(`/releases/${i.id}?curr_abbr=${CUR()}`)};put('rel:'+i.id,r).catch(()=>{})}
       const t=(r.d.tracklist||[]).filter(x=>x.type_!=='heading');bk.innerHTML=(t.length?`<ol>${t.map(x=>`<li>${h(x.title)}</li>`).join('')}</ol>`:'<p>Titres non renseignés.</p>')+btn;bk.dataset.ok=1}
     catch(x){bk.innerHTML=`<p>${h(x.message)}</p>`+btn}
   }
@@ -422,13 +471,14 @@ flow(){if(!filtered().length)return toast('Aucun disque à afficher.');location.
 view(){UI.view=UI.view==='grid'?'list':'grid';saveUI();render()},
 back(){history.length>1?history.back():location.hash='collection'},
 scan:camOn,camoff:camOff,photo(){$('#ph').click()},search(){$('#sq').blur();return search($('#sq').value)},
+est(){if(est_){est_.stop=1;return}runEst()},
 random(){const i=S.items[Math.floor(Math.random()*S.items.length)];location.hash=`r/${i.id}/${i.inst}`},
 sync(){return sync()},
 async login(){const token=$('#tok').value.trim();if(!token)return toast('Colle ton jeton Discogs.');const r=await api('/oauth/identity',{token});S.auth={token,user:r.username};await put('auth',S.auth);navigator.storage?.persist?.().catch(()=>{});location.hash='collection';render();sync()},
-async logout(){if(!confirm('Se déconnecter ? Les données locales seront effacées, ta collection Discogs reste intacte.'))return;await wipe();location.hash='';location.reload()},
+async logout(){if(!confirm('Se déconnecter ? Les données de cet appareil seront effacées, dont l’historique de valeur. Exporte d’abord en CSV si besoin. Ta collection Discogs reste intacte.'))return;await wipe();location.hash='';location.reload()},
 async folder(){const name=prompt('Nom du dossier')?.trim();if(!name)return;S.folders.push(await api(me()+'/collection/folders',{method:'POST',body:{name}}));await save('folders');toast('Dossier créé.')},
 async csv(){const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},fn=Object.fromEntries(S.folders.map(f=>[f.id,f.name]));
- const t='﻿'+[['Catalog#','Artist','Title','Label','Format','Rating','Released','release_id','CollectionFolder','Date Added',...S.fields.map(f=>'Collection '+f.name)],...S.items.map(i=>[i.cat,i.a,i.t,i.lab,[...i.f,...i.d].join(', '),i.r,i.y,i.id,fn[i.folder],i.add,...S.fields.map(f=>i.n[f.id])])].map(r=>r.map(q).join(',')).join('\r\n');
+ const t='﻿'+[['Catalog#','Artist','Title','Label','Format','Rating','Released','release_id','CollectionFolder','Date Added','First Lowest Price','Lowest Price',...S.fields.map(f=>'Collection '+f.name)],...S.items.map(i=>[i.cat,i.a,i.t,i.lab,[...i.f,...i.d].join(', '),i.r,i.y,i.id,fn[i.folder],i.add,firstPx(i.id)?.[1],lastPx(i.id),...S.fields.map(f=>i.n[f.id])])].map(r=>r.map(q).join(',')).join('\r\n');
  const f=new File([t],'sillon-collection.csv',{type:'text/csv'});
  if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()},
@@ -442,6 +492,9 @@ async prev(){const c=cur;$('#pv').innerHTML='<p class="mut">Recherche…</p>';le
  if(cur===c)$('#pv').innerHTML=l.length?l.map(t=>`<p style="margin:12px 0 4px">${h(t.trackName)}</p><audio controls preload="none" src="${url(t.previewUrl)}"></audio>`).join('')+'<p class="mut sm">Extraits fournis par iTunes.</p>':`<p class="mut" style="margin-top:12px">${msg}</p>`}
 };
 const C={
+async buy(e){const c=cur,it=c.it,pf=pfield(),raw=e.value.trim(),v=money(raw);if(raw&&v==null)throw Error('Montant illisible.');if(raw===(pf?(it.n[pf.id]||''):(S.buy[it.inst]!=null?String(S.buy[it.inst]).replace('.',','):'')))return;
+ if(pf){await api(ipath(it)+'/fields/'+pf.id,{method:'POST',body:{value:raw}});it.n[pf.id]=raw;await save('items')}else{if(v==null)delete S.buy[it.inst];else S.buy[it.inst]=v;await save('buy')}
+ if(cur===c)paint();toast('Prix d’achat enregistré.')},
 async move(e){const c=cur,f=+e.value;await api(ipath(c.it),{method:'POST',body:{folder_id:f}});c.it.folder=f;await save('items');toast('Déplacé.')},
 async field(e){const c=cur,f=+e.dataset.f,value=e.value;await api(ipath(c.it)+'/fields/'+f,{method:'POST',body:{value}});c.it.n[f]=value;await save('items');toast('Enregistré.')}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;b.disabled=true;try{await A[b.dataset.a](b)}catch(x){toast(x.message||'Une erreur est survenue.')}finally{b.disabled=false}});
